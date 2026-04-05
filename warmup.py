@@ -6,6 +6,7 @@ import schedule as sched
 import content
 import sender
 from rich.console import Console
+from rich.table import Table
 from typing import Optional
 
 console = Console()
@@ -168,6 +169,99 @@ def run(
         state.log_send(acct, today.isoformat(), sent)
         typer.echo(f"\n[{acct}] {sent}/{target} sent — Day {day} of 30")
         typer.echo(f"  → {sched.tip_for_day(day)}\n")
+
+
+@app.command()
+def status():
+    """
+    Show warmup status for all configured accounts.
+
+    Status meanings:
+      warming     — on track, sending daily
+      behind      — missed one or more days (keep going, it's recoverable)
+      warmed      — 30-day warmup complete, ready for full volume
+      not started — configured but never run
+
+    Example:
+      warmup status
+    """
+    today = datetime.date.today()
+    configs = state.list_accounts()
+    if not configs:
+        typer.echo("No accounts configured. Run `warmup init` first.")
+        return
+
+    table = Table(title="Warmup Status")
+    table.add_column("Email", style="cyan")
+    table.add_column("Day", justify="right")
+    table.add_column("Sent Today", justify="right")
+    table.add_column("Total Sent", justify="right")
+    table.add_column("Status", style="bold")
+
+    for config in configs:
+        init = datetime.date.fromisoformat(config["init_date"])
+        day = sched.day_number(init, today)
+        sent_today = config["log"].get(today.isoformat(), 0)
+        total = sum(config["log"].values())
+        acct_status = sched.account_status(init, config["log"], today)
+
+        status_color = {
+            "warming": "green",
+            "warmed": "blue",
+            "behind": "yellow",
+            "not started": "dim",
+        }.get(acct_status, "white")
+
+        table.add_row(
+            config["email"],
+            str(min(day, 30)),
+            str(sent_today),
+            str(total),
+            f"[{status_color}]{acct_status}[/{status_color}]",
+        )
+
+    console.print(table)
+
+
+@app.command()
+def accounts():
+    """
+    List all configured email accounts.
+
+    Shows each account's email address and the date it was initialized.
+
+    Example:
+      warmup accounts
+    """
+    configs = state.list_accounts()
+    if not configs:
+        typer.echo("No accounts configured. Run `warmup init` to add one.")
+        return
+    for config in configs:
+        typer.echo(f"  {config['email']}  (since {config['init_date']})")
+
+
+@app.command()
+def remove(email: str = typer.Argument(..., help="Email address to remove")):
+    """
+    Remove a configured account and delete its warmup data.
+
+    This cannot be undone — the config and send history are deleted.
+
+    Example:
+      warmup remove hello@example.com
+    """
+    config = state.load_config(email)
+    if not config:
+        typer.echo(f"No account found for {email}.")
+        raise typer.Exit(1)
+
+    confirm = typer.confirm(f"Remove {email} and all its warmup data?")
+    if confirm:
+        state.delete_config(email)
+        typer.echo(f"✓ Removed {email}.")
+    else:
+        typer.echo("Cancelled.")
 
 
 if __name__ == "__main__":

@@ -85,3 +85,63 @@ def test_run_skips_warmed_account(tmp_path):
         with patch("warmup.datetime", make_mock_datetime(real_date(2026, 4, 2))):
             result = runner.invoke(app, ["run", "warmed@test.com"])
         assert "warmed" in result.output.lower() or "Already warmed" in result.output
+
+
+def test_status_shows_accounts(tmp_path):
+    config = {
+        "email": "status@test.com",
+        "smtp_host": "h", "smtp_port": 587, "smtp_mode": "starttls",
+        "password_b64": "", "seed_list": ["s@t.com"],
+        "init_date": "2026-04-02", "log": {"2026-04-02": 5},
+    }
+    with patch("state.WARMUP_DIR", tmp_path):
+        state_mod = __import__("state")
+        state_mod.save_config(config)
+        with patch("warmup.datetime", make_mock_datetime(real_date(2026, 4, 3))):
+            result = runner.invoke(app, ["status"])
+        assert "status@test.com" in result.output
+
+
+def test_accounts_lists_emails(tmp_path):
+    config = {
+        "email": "acct@test.com",
+        "smtp_host": "h", "smtp_port": 587, "smtp_mode": "starttls",
+        "password_b64": "", "seed_list": [],
+        "init_date": "2026-04-02", "log": {},
+    }
+    with patch("state.WARMUP_DIR", tmp_path):
+        state_mod = __import__("state")
+        state_mod.save_config(config)
+        result = runner.invoke(app, ["accounts"])
+        assert "acct@test.com" in result.output
+
+
+def test_log_send_accumulates_on_force(tmp_path):
+    # log_send should accumulate when called twice (--force re-send)
+    config = {
+        "email": "force@test.com",
+        "smtp_host": "h", "smtp_port": 587, "smtp_mode": "starttls",
+        "password_b64": "", "seed_list": ["s@t.com"],
+        "init_date": "2026-04-02", "log": {"2026-04-02": 5},
+    }
+    with patch("state.WARMUP_DIR", tmp_path):
+        state_mod = __import__("state")
+        state_mod.save_config(config)
+        state_mod.log_send("force@test.com", "2026-04-02", 5)
+        loaded = state_mod.load_config("force@test.com")
+        assert loaded["log"]["2026-04-02"] == 10  # 5 original + 5 accumulated
+
+
+def test_remove_deletes_account(tmp_path):
+    config = {
+        "email": "del@test.com",
+        "smtp_host": "h", "smtp_port": 587, "smtp_mode": "starttls",
+        "password_b64": "", "seed_list": [],
+        "init_date": "2026-04-02", "log": {},
+    }
+    with patch("state.WARMUP_DIR", tmp_path):
+        state_mod = __import__("state")
+        state_mod.save_config(config)
+        result = runner.invoke(app, ["remove", "del@test.com"], input="y\n")
+        assert result.exit_code == 0
+        assert state_mod.load_config("del@test.com") is None
