@@ -2,6 +2,13 @@ import typer
 import datetime
 from pathlib import Path
 import state
+import schedule as sched
+import content
+import sender
+from rich.console import Console
+from typing import Optional
+
+console = Console()
 
 app = typer.Typer(
     help="""
@@ -92,6 +99,75 @@ def init():
     }
     state.save_config(config)
     typer.echo(f"\n✓ Saved config for {email}. Run `warmup run` to send today's batch.")
+
+
+@app.command()
+def run(
+    email: Optional[str] = typer.Argument(None, help="Email account to run. Omit to run all."),
+    force: bool = typer.Option(False, "--force", help="Re-send even if already sent today."),
+):
+    """
+    Send today's warmup batch for one or all accounts.
+
+    Run this once per day, ideally at the same time. If you miss a day,
+    your account status will show as 'behind' — just keep running daily
+    to get back on track. Missing a day occasionally is fine.
+
+    To automate with cron (run at 9am daily):
+      0 9 * * * cd /path/to/email-warmup && python warmup.py run
+
+    Example:
+      warmup run
+      warmup run hello@example.com
+      warmup run --force
+    """
+    today = datetime.date.today()
+    configs = [state.load_config(email)] if email else state.list_accounts()
+    configs = [c for c in configs if c is not None]
+
+    if not configs:
+        typer.echo("No accounts configured. Run `warmup init` first.")
+        raise typer.Exit(1)
+
+    for config in configs:
+        acct = config["email"]
+        init = datetime.date.fromisoformat(config["init_date"])
+        day = sched.day_number(init, today)
+        target = sched.emails_for_day(day)
+
+        if target == 0:
+            typer.echo(f"[{acct}] Already warmed (past day 30). Use --force to override.")
+            continue
+
+        if sched.already_sent_today(config["log"], today) and not force:
+            typer.echo(f"[{acct}] Already sent today's batch. Run with --force to override.")
+            continue
+
+        seeds = config["seed_list"]
+        if not seeds:
+            typer.echo(f"[{acct}] No seed addresses. Run `warmup init` to add some.", err=True)
+            continue
+
+        if len(seeds) < target:
+            typer.echo(
+                f"[{acct}] Warning: only {len(seeds)} seed addresses, target is {target}. "
+                "Add more seeds with `warmup init` before the next phase."
+            )
+
+        batch = content.get_batch(min(target, len(seeds)))
+        sent = 0
+        for i, (subject, body) in enumerate(batch):
+            to_addr = seeds[i % len(seeds)]
+            try:
+                sender.send_one(config, to_addr, subject, body)
+                typer.echo(f"  ✓ Sent to {to_addr}")
+                sent += 1
+            except sender.SendError as e:
+                typer.echo(f"  ✗ Failed: {e}", err=True)
+
+        state.log_send(acct, today.isoformat(), sent)
+        typer.echo(f"\n[{acct}] {sent}/{target} sent — Day {day} of 30")
+        typer.echo(f"  → {sched.tip_for_day(day)}\n")
 
 
 if __name__ == "__main__":
