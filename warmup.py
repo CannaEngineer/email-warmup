@@ -123,8 +123,14 @@ def run(
       warmup run --force
     """
     today = datetime.date.today()
-    configs = [state.load_config(email)] if email else state.list_accounts()
-    configs = [c for c in configs if c is not None]
+    if email:
+        config = state.load_config(email)
+        if config is None:
+            typer.echo(f"No account found for {email}. Run `warmup init` to set it up.")
+            raise typer.Exit(1)
+        configs = [config]
+    else:
+        configs = state.list_accounts()
 
     if not configs:
         typer.echo("No accounts configured. Run `warmup init` first.")
