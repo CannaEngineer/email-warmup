@@ -1,0 +1,317 @@
+{% extends "base.html" %}
+{% block title %}{{ account.email }} — Email Warmup{% endblock %}
+
+{% block content %}
+<!-- Detail Header -->
+<div class="detail-header">
+  <div class="detail-header-left">
+    <div class="detail-avatar">{{ account.email[0] | upper }}</div>
+    <div class="detail-info">
+      <h2>{{ account.email }}</h2>
+      <div class="detail-sub">
+        <span>{{ account.smtp_host }}</span>
+        <span>|</span>
+        <span>Started {{ account.init_date }}</span>
+        <span>|</span>
+        <span class="badge badge-{{ account.status | replace(' ', '-') }}">
+          <span class="badge-dot"></span>
+          {{ account.status | capitalize }}
+        </span>
+      </div>
+    </div>
+  </div>
+  <div class="detail-actions">
+    <button class="btn btn-primary" id="run-btn" onclick="runWarmup(false)"
+            {% if account.status == 'warmed' %}disabled{% endif %}>
+      Send Today's Batch
+    </button>
+    <button class="btn btn-danger" onclick="showDeleteModal()">
+      Delete
+    </button>
+  </div>
+</div>
+
+<!-- Stats Row -->
+<div class="grid grid-4 mb-6">
+  <div class="card">
+    <div class="stat stat-sm">
+      <div class="stat-value">{{ account.day }}</div>
+      <div class="stat-label">Current Day</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="stat stat-sm">
+      <div class="stat-value">{{ account.target }}</div>
+      <div class="stat-label">Today's Target</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="stat stat-sm">
+      <div class="stat-value">{{ account.sent_today }}</div>
+      <div class="stat-label">Sent Today</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="stat stat-sm">
+      <div class="stat-value">{{ account.total_sent }}</div>
+      <div class="stat-label">Total Sent</div>
+    </div>
+  </div>
+</div>
+
+<!-- Result panel for run warmup feedback -->
+<div class="result-panel" id="run-result"></div>
+
+<!-- Phase Progress -->
+<div class="card mb-6">
+  <div class="section-title">Warmup Progress</div>
+
+  <div class="phase-labels">
+    <span class="phase-label {% if account.phase == 1 %}active{% endif %}">Phase 1: Foundation<br><span class="text-xs text-muted">Days 1-7 &middot; 5/day</span></span>
+    <span class="phase-label {% if account.phase == 2 %}active{% endif %}">Phase 2: Ramp Up<br><span class="text-xs text-muted">Days 8-14 &middot; 15/day</span></span>
+    <span class="phase-label {% if account.phase == 3 %}active{% endif %}">Phase 3: Scale<br><span class="text-xs text-muted">Days 15-21 &middot; 30/day</span></span>
+    <span class="phase-label {% if account.phase == 4 %}active{% endif %}">Phase 4: Full Volume<br><span class="text-xs text-muted">Days 22-30 &middot; 50/day</span></span>
+  </div>
+
+  <div class="phase-timeline">
+    {% for p in [1, 2, 3, 4] %}
+      <div class="phase-block {% if p < account.phase %}completed{% elif p == account.phase %}current{% endif %}"></div>
+    {% endfor %}
+  </div>
+
+  <div class="progress-label mt-4">
+    <span>Day {{ account.day }} of 30 — {{ account.phase_name }}</span>
+    <span>{{ account.progress }}% complete</span>
+  </div>
+  <div class="progress-bar progress-bar-lg">
+    <div class="progress-fill {% if account.status == 'behind' %}progress-fill-warning{% elif account.status == 'warmed' %}progress-fill-success{% endif %}"
+         style="width: {{ account.progress }}%"></div>
+  </div>
+</div>
+
+<!-- Tip -->
+{% if account.tip %}
+<div class="tip-box mb-6">
+  <span class="tip-box-icon">i</span>
+  <div>{{ account.tip }}</div>
+</div>
+{% endif %}
+
+<!-- Send History Chart -->
+<div class="card mb-6">
+  <div class="flex items-center justify-between mb-4">
+    <div class="section-title" style="margin-bottom:0">30-Day Schedule vs. Actual</div>
+  </div>
+
+  <div class="chart-bar-group">
+    {% for day_data in schedule_data %}
+      {% set max_target = 50 %}
+      {% set sent = 0 %}
+      {% set is_today = (day_data.day == account.day) %}
+      {% for h in send_history %}
+        {% if h.day == day_data.day %}
+          {% set sent = h.sent %}
+        {% endif %}
+      {% endfor %}
+      <div class="chart-bar {% if is_today %}today{% elif sent > 0 %}filled{% endif %}"
+           style="height: {{ (day_data.target / max_target * 100) | int }}%"
+           title="Day {{ day_data.day }}: Target {{ day_data.target }}{% if sent %}, Sent {{ sent }}{% endif %}">
+        <span class="chart-bar-tooltip">
+          Day {{ day_data.day }}: {{ day_data.target }}/day
+        </span>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="flex justify-between mt-2 text-xs text-muted">
+    <span>Day 1</span>
+    <span>Day 7</span>
+    <span>Day 14</span>
+    <span>Day 21</span>
+    <span>Day 30</span>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <!-- Send History Table -->
+  <div class="card">
+    <div class="section-title">Send History</div>
+    {% if send_history %}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Day</th>
+              <th>Sent</th>
+              <th>Target</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for h in send_history | reverse %}
+              <tr>
+                <td class="font-mono text-sm">{{ h.date }}</td>
+                <td>{{ h.day }}</td>
+                <td class="font-semibold">{{ h.sent }}</td>
+                <td class="text-muted">{{ h.target }}</td>
+                <td>
+                  {% if h.sent >= h.target %}
+                    <span class="badge badge-warming">
+                      <span class="badge-dot"></span>
+                      On track
+                    </span>
+                  {% else %}
+                    <span class="badge badge-behind">
+                      <span class="badge-dot"></span>
+                      Under
+                    </span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-sm text-muted">No sends recorded yet. Run the warmup to get started.</p>
+    {% endif %}
+  </div>
+
+  <!-- Seed List -->
+  <div class="card">
+    <div class="section-title">Seed List ({{ account.seed_count }} addresses)</div>
+    <div class="seed-list">
+      {% for seed in account.seed_list %}
+        <span class="seed-chip">{{ seed }}</span>
+      {% endfor %}
+    </div>
+
+    <div class="mt-6">
+      <div class="section-title" style="font-size: var(--text-sm);">Schedule Reference</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Phase</th>
+              <th>Days</th>
+              <th>Emails/Day</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr {% if account.phase == 1 %}style="background: var(--color-primary-ghost)"{% endif %}>
+              <td>1 — Foundation</td>
+              <td>1 - 7</td>
+              <td class="font-semibold">5</td>
+            </tr>
+            <tr {% if account.phase == 2 %}style="background: var(--color-primary-ghost)"{% endif %}>
+              <td>2 — Ramp Up</td>
+              <td>8 - 14</td>
+              <td class="font-semibold">15</td>
+            </tr>
+            <tr {% if account.phase == 3 %}style="background: var(--color-primary-ghost)"{% endif %}>
+              <td>3 — Scale</td>
+              <td>15 - 21</td>
+              <td class="font-semibold">30</td>
+            </tr>
+            <tr {% if account.phase == 4 %}style="background: var(--color-primary-ghost)"{% endif %}>
+              <td>4 — Full Volume</td>
+              <td>22 - 30</td>
+              <td class="font-semibold">50</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-overlay" id="delete-modal">
+  <div class="modal">
+    <h3>Delete Account</h3>
+    <p>
+      Are you sure you want to remove <strong>{{ account.email }}</strong>?
+      This will delete all warmup data and cannot be undone.
+    </p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" onclick="hideDeleteModal()">Cancel</button>
+      <form method="POST" action="{{ url_for('delete_account', email=account.email) }}" style="display:inline">
+        <button type="submit" class="btn btn-danger">Delete Account</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const EMAIL = {{ account.email | tojson }};
+
+  function runWarmup(force) {
+    const btn = document.getElementById('run-btn');
+    const result = document.getElementById('run-result');
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span> Sending...';
+
+    fetch(`/accounts/${encodeURIComponent(EMAIL)}/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force: force })
+    })
+    .then(r => r.json())
+    .then(data => {
+      result.classList.add('show');
+
+      if (data.status === 'success') {
+        result.className = 'result-panel show success';
+        result.innerHTML = `<strong>Sent ${data.sent} of ${data.target} emails</strong> for Day ${data.day}. Warmup batch complete.`;
+        setTimeout(() => location.reload(), 2000);
+      } else if (data.status === 'partial') {
+        result.className = 'result-panel show error';
+        result.innerHTML = `<strong>Sent ${data.sent} of ${data.target}</strong>. Error: ${data.errors.join(', ')}`;
+        btn.disabled = false;
+        btn.textContent = 'Retry';
+      } else if (data.status === 'already_sent') {
+        result.className = 'result-panel show info';
+        result.innerHTML = `Already sent ${data.sent_today} emails today. ` +
+          `<button class="btn btn-sm btn-ghost" onclick="runWarmup(true)" style="margin-left:8px">Force re-send</button>`;
+        btn.disabled = false;
+        btn.textContent = 'Send Today\'s Batch';
+      } else if (data.status === 'warmed') {
+        result.className = 'result-panel show info';
+        result.innerHTML = data.error;
+      } else if (data.error) {
+        result.className = 'result-panel show error';
+        result.innerHTML = data.error;
+        btn.disabled = false;
+        btn.textContent = 'Send Today\'s Batch';
+      }
+    })
+    .catch(err => {
+      result.className = 'result-panel show error';
+      result.innerHTML = `Network error: ${err.message}`;
+      btn.disabled = false;
+      btn.textContent = 'Retry';
+    });
+  }
+
+  function showDeleteModal() {
+    document.getElementById('delete-modal').classList.add('active');
+  }
+
+  function hideDeleteModal() {
+    document.getElementById('delete-modal').classList.remove('active');
+  }
+
+  // Close modal on backdrop click
+  document.getElementById('delete-modal').addEventListener('click', function(e) {
+    if (e.target === this) hideDeleteModal();
+  });
+
+  // Close modal on Escape key
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') hideDeleteModal();
+  });
+</script>
+{% endblock %}

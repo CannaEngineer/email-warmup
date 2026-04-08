@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Email Warmup{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Dashboard</h2>
+  <p>Monitor your email warmup campaigns across all accounts.</p>
+</div>
+
+{% if accounts %}
+  <!-- Summary Stats -->
+  <div class="grid grid-4 mb-6">
+    <div class="card">
+      <div class="stat stat-sm">
+        <div class="stat-value">{{ accounts | length }}</div>
+        <div class="stat-label">Accounts</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="stat stat-sm">
+        <div class="stat-value">{{ accounts | selectattr('status', 'equalto', 'warming') | list | length }}</div>
+        <div class="stat-label">Warming</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="stat stat-sm">
+        <div class="stat-value">{{ accounts | selectattr('status', 'equalto', 'warmed') | list | length }}</div>
+        <div class="stat-label">Warmed</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="stat stat-sm">
+        <div class="stat-value">{{ accounts | sum(attribute='total_sent') }}</div>
+        <div class="stat-label">Total Sent</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Cards -->
+  <div class="section-title">Accounts</div>
+  <div class="grid grid-2">
+    {% for acct in accounts %}
+      <a href="{{ url_for('account_detail', email=acct.email) }}" style="text-decoration:none;color:inherit;">
+        <div class="card card-clickable account-card">
+          <div class="card-header">
+            <div>
+              <div class="account-email">{{ acct.email }}</div>
+              <div class="account-host">{{ acct.smtp_host }}</div>
+            </div>
+            <span class="badge badge-{{ acct.status | replace(' ', '-') }}">
+              <span class="badge-dot"></span>
+              {{ acct.status | capitalize }}
+            </span>
+          </div>
+
+          <div class="card-body">
+            <!-- Phase Timeline -->
+            <div class="phase-labels">
+              {% for p in [1, 2, 3, 4] %}
+                <span class="phase-label {% if acct.phase == p %}active{% endif %}">
+                  Phase {{ p }}
+                </span>
+              {% endfor %}
+            </div>
+            <div class="phase-timeline">
+              {% for p in [1, 2, 3, 4] %}
+                <div class="phase-block {% if p < acct.phase %}completed{% elif p == acct.phase %}current{% endif %}"></div>
+              {% endfor %}
+            </div>
+
+            <!-- Progress -->
+            <div class="progress-label">
+              <span>Day {{ acct.day }} of 30</span>
+              <span>{{ acct.progress }}%</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill {% if acct.status == 'behind' %}progress-fill-warning{% elif acct.status == 'warmed' %}progress-fill-success{% endif %}"
+                   style="width: {{ acct.progress }}%"></div>
+            </div>
+
+            <!-- Stats row -->
+            <div class="account-stats">
+              <div class="account-stat-item">
+                <strong>{{ acct.sent_today }}</strong>
+                Sent today
+              </div>
+              <div class="account-stat-item">
+                <strong>{{ acct.target }}</strong>
+                Target
+              </div>
+              <div class="account-stat-item">
+                <strong>{{ acct.total_sent }}</strong>
+                Total
+              </div>
+              <div class="account-stat-item">
+                <strong>{{ acct.seed_count }}</strong>
+                Seeds
+              </div>
+            </div>
+          </div>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+
+{% else %}
+  <!-- Empty State -->
+  <div class="card">
+    <div class="empty-state">
+      <div class="empty-state-icon">W</div>
+      <h3>No accounts yet</h3>
+      <p>Add your first email account to begin a 30-day warmup campaign and build your sender reputation.</p>
+      <a href="{{ url_for('add_account') }}" class="btn btn-primary btn-lg">Add Your First Account</a>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}
