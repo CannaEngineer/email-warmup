@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% block title %}Add Account — Email Warmup{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h2>Add Account</h2>
+  <p>Set up a new email account for the 30-day warmup protocol.</p>
+</div>
+
+<!-- Step Indicator -->
+<div class="steps" id="step-indicator">
+  <div class="step active" data-step="1">
+    <span class="step-number">1</span>
+    <span>SMTP Setup</span>
+  </div>
+  <div class="step-divider"></div>
+  <div class="step" data-step="2">
+    <span class="step-number">2</span>
+    <span>Seed List</span>
+  </div>
+  <div class="step-divider"></div>
+  <div class="step" data-step="3">
+    <span class="step-number">3</span>
+    <span>Review</span>
+  </div>
+</div>
+
+<div class="card">
+  <form id="add-account-form" method="POST" action="{{ url_for('create_account') }}">
+
+    <!-- Step 1: SMTP Configuration -->
+    <div class="form-section active" data-step="1">
+      <div class="form-section-title">SMTP Configuration</div>
+      <div class="form-section-desc">Enter your email server details. These are used to send warmup emails.</div>
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email Address</label>
+        <input type="email" id="email" name="email" class="form-input"
+               placeholder="you@yourdomain.com" required>
+        <div class="form-hint">The email address you want to warm up.</div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="smtp_host">SMTP Host</label>
+          <input type="text" id="smtp_host" name="smtp_host" class="form-input"
+                 placeholder="mail.yourdomain.com" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="smtp_port">Port</label>
+          <input type="number" id="smtp_port" name="smtp_port" class="form-input"
+                 value="587" min="1" max="65535">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="smtp_mode">Encryption Mode</label>
+        <select id="smtp_mode" name="smtp_mode" class="form-select">
+          <option value="starttls">STARTTLS (port 587) — Recommended</option>
+          <option value="ssl">SSL (port 465)</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <input type="password" id="password" name="password" class="form-input"
+               placeholder="Your email password" required>
+        <div class="form-hint">Stored locally with base64 encoding. Use an app-specific password if available.</div>
+      </div>
+
+      <div class="form-nav">
+        <div></div>
+        <button type="button" class="btn btn-primary" onclick="Wizard.next()">
+          Continue
+          <span>&rarr;</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 2: Seed List -->
+    <div class="form-section" data-step="2">
+      <div class="form-section-title">Seed List</div>
+      <div class="form-section-desc">
+        Provide email addresses that will receive your warmup emails.
+        These should be real inboxes you control or that belong to willing participants.
+        The more seeds, the more natural your sending pattern looks.
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="seed_list">Seed Email Addresses</label>
+        <textarea id="seed_list" name="seed_list" class="form-textarea"
+                  rows="6"
+                  placeholder="friend@gmail.com, colleague@outlook.com&#10;team@company.com&#10;&#10;One per line or comma-separated"
+                  required></textarea>
+        <div class="form-hint">Comma-separated or one per line. Minimum 1, recommended 10+.</div>
+      </div>
+
+      <div id="seed-preview" class="hidden">
+        <div class="text-sm font-semibold mb-4">Preview (<span id="seed-count">0</span> addresses)</div>
+        <div class="seed-list" id="seed-chips"></div>
+      </div>
+
+      <div class="form-nav">
+        <button type="button" class="btn btn-secondary" onclick="Wizard.prev()">
+          <span>&larr;</span>
+          Back
+        </button>
+        <button type="button" class="btn btn-primary" onclick="Wizard.next()">
+          Continue
+          <span>&rarr;</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 3: Review & Submit -->
+    <div class="form-section" data-step="3">
+      <div class="form-section-title">Review & Confirm</div>
+      <div class="form-section-desc">Double-check your configuration before starting the warmup.</div>
+
+      <div class="card" style="background: var(--color-bg); border-color: var(--color-border);">
+        <table style="width: 100%;">
+          <tbody>
+            <tr>
+              <td class="text-secondary" style="width: 140px;">Email</td>
+              <td class="font-semibold" id="review-email">—</td>
+            </tr>
+            <tr>
+              <td class="text-secondary">SMTP Host</td>
+              <td id="review-host">—</td>
+            </tr>
+            <tr>
+              <td class="text-secondary">Port / Mode</td>
+              <td id="review-port-mode">—</td>
+            </tr>
+            <tr>
+              <td class="text-secondary">Seed Addresses</td>
+              <td id="review-seeds">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tip-box mt-6">
+        <span class="tip-box-icon">i</span>
+        <div>
+          <strong>What happens next?</strong><br>
+          Your account will start on <strong>Day 1</strong> sending <strong>5 emails/day</strong>.
+          Over 30 days, volume gradually increases to 50/day across 4 phases.
+          Run the warmup daily for best results.
+        </div>
+      </div>
+
+      <div class="form-nav">
+        <button type="button" class="btn btn-secondary" onclick="Wizard.prev()">
+          <span>&larr;</span>
+          Back
+        </button>
+        <button type="submit" class="btn btn-primary btn-lg" id="submit-btn">
+          Start Warmup
+        </button>
+      </div>
+    </div>
+
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Multi-step wizard logic
+  const Wizard = {
+    step: 1,
+    totalSteps: 3,
+
+    next() {
+      if (this.step === 1 && !this.validateStep1()) return;
+      if (this.step === 2 && !this.validateStep2()) return;
+      if (this.step < this.totalSteps) {
+        this.goTo(this.step + 1);
+      }
+    },
+
+    prev() {
+      if (this.step > 1) {
+        this.goTo(this.step - 1);
+      }
+    },
+
+    goTo(n) {
+      // Hide current, show target
+      document.querySelectorAll('.form-section').forEach(s => s.classList.remove('active'));
+      document.querySelector(`.form-section[data-step="${n}"]`).classList.add('active');
+
+      // Update step indicator
+      document.querySelectorAll('.step').forEach(s => {
+        const sn = parseInt(s.dataset.step);
+        s.classList.remove('active', 'completed');
+        if (sn < n) s.classList.add('completed');
+        if (sn === n) s.classList.add('active');
+      });
+      document.querySelectorAll('.step-divider').forEach((d, i) => {
+        d.classList.toggle('completed', i < n - 1);
+      });
+
+      this.step = n;
+
+      // Populate review on step 3
+      if (n === 3) this.populateReview();
+    },
+
+    validateStep1() {
+      const email = document.getElementById('email');
+      const host = document.getElementById('smtp_host');
+      const password = document.getElementById('password');
+      let valid = true;
+
+      [email, host, password].forEach(el => {
+        el.classList.remove('error');
+        if (!el.value.trim()) {
+          el.classList.add('error');
+          valid = false;
+        }
+      });
+
+      if (!valid) {
+        this.shake(document.querySelector('.form-section[data-step="1"]'));
+      }
+      return valid;
+    },
+
+    validateStep2() {
+      const textarea = document.getElementById('seed_list');
+      const seeds = this.parseSeeds(textarea.value);
+      textarea.classList.remove('error');
+      if (seeds.length === 0) {
+        textarea.classList.add('error');
+        this.shake(document.querySelector('.form-section[data-step="2"]'));
+        return false;
+      }
+      return true;
+    },
+
+    parseSeeds(text) {
+      return text.replace(/\n/g, ',')
+        .split(',')
+        .map(s => s.trim())
+        .filter(s => s && s.includes('@'));
+    },
+
+    populateReview() {
+      document.getElementById('review-email').textContent =
+        document.getElementById('email').value;
+      document.getElementById('review-host').textContent =
+        document.getElementById('smtp_host').value;
+      document.getElementById('review-port-mode').textContent =
+        document.getElementById('smtp_port').value + ' / ' +
+        document.getElementById('smtp_mode').value.toUpperCase();
+      const seeds = this.parseSeeds(document.getElementById('seed_list').value);
+      document.getElementById('review-seeds').textContent =
+        seeds.length + ' address' + (seeds.length !== 1 ? 'es' : '');
+    },
+
+    shake(el) {
+      el.style.animation = 'none';
+      void el.offsetWidth; // trigger reflow
+      el.style.animation = 'shake 0.4s ease';
+    }
+  };
+
+  // Live seed preview
+  const seedTextarea = document.getElementById('seed_list');
+  seedTextarea.addEventListener('input', () => {
+    const seeds = Wizard.parseSeeds(seedTextarea.value);
+    const preview = document.getElementById('seed-preview');
+    const chips = document.getElementById('seed-chips');
+    const count = document.getElementById('seed-count');
+
+    if (seeds.length > 0) {
+      preview.classList.remove('hidden');
+      count.textContent = seeds.length;
+      chips.innerHTML = seeds.map(s =>
+        `<span class="seed-chip">${s}</span>`
+      ).join('');
+    } else {
+      preview.classList.add('hidden');
+    }
+  });
+
+  // Auto-switch port when mode changes
+  document.getElementById('smtp_mode').addEventListener('change', function() {
+    const port = document.getElementById('smtp_port');
+    port.value = this.value === 'ssl' ? 465 : 587;
+  });
+</script>
+
+<style>
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+</style>
+{% endblock %}
